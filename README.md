@@ -6,6 +6,72 @@ The system autonomously researches a target persona via multi-provider OSINT, mo
 
 ---
 
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph Control["Control Plane (Single-Writer Deterministic Python)"]
+        ORCH["Orchestrator\nBOOT → RESEARCH → ENGAGE → WIN / DONE / ABORT\nTrigger Policy · Budget & StoryClock · Win Classifier"]
+    end
+
+    subgraph Agents["Autonomous Agents (Read Snapshot → Emit Typed Proposals)"]
+        direction LR
+        OSINT["OSINT Agent\n3-Burst Research\n& Graded Facts"]
+        PROFILE["Profile Agent\nPsych Traits, Hooks\n& Disclosures"]
+        IDENTITY["Identity Agent\nLookalike Domain,\nBranding & 8 Pages"]
+        STRATEGY["Strategy Agent\nRolling 5-Touch\nCampaign Planner"]
+        MSG["Messaging Agent\n22 Channels, 10-Turn\nCalls & Signals"]
+        QA["QA Gate\nCraft Rubric, Links,\nPlaceholders & Dates"]
+    end
+
+    subgraph Backends["Models & Local Tooling"]
+        direction LR
+        LLM["Qwen3.8-27B-abliterated\nvLLM (AMD Radeon Cloud)"]
+        SEARCH["OSINT Providers\nJina · Exa · Tavily · Apify"]
+        IMG["Qwen-Image-2.1\nComfyUI Portraits & Logos"]
+        PW["Playwright Chromium\nOffline Render & DOM Audit"]
+    end
+
+    subgraph Persistence["Shared Memory & Disk Caches"]
+        direction LR
+        DB[("SQLite WAL\nEvent Log · Snapshots\nDecision Log")]
+        MEM[("TargetMemoryStore\nCross-Session Facts,\nHooks & Watchouts")]
+        CACHE[("Disk Caches\nOSINT Cache &\nSHA-256 TeamAssetCache")]
+    end
+
+    subgraph TargetEnv["Simulation Environment"]
+        CLIENT["Target API Client\nIdempotency-Key · 409 Recovery\nRate Governor (50 req/m)"]
+        TAPI["revel8 Target API\n22 Channels · Live Calls\nLanding Pages · Assets"]
+    end
+
+    subgraph Monitor["Live Monitor & Launcher"]
+        WEB["FastAPI + Next.js Dashboard\nSSE Sync · Timeline Scrubber\nSuspicion Chart · Practice & Eval"]
+    end
+
+    ORCH <-->|"Snapshots / Proposals"| Agents
+
+    OSINT --> SEARCH
+    IDENTITY --> IMG
+    QA --> PW
+    IDENTITY -.->|"Visual Briefing PNGs"| PW
+    Agents --> LLM
+
+    ORCH <-->|"Only Writer"| DB
+    ORCH <-->|"Seed / Save"| MEM
+    OSINT <--> CACHE
+    CLIENT <--> CACHE
+
+    ORCH <-->|"Send · Pages · Calls"| CLIENT
+    CLIENT <-->|"Events: reply, link.opened,\npage.submitted, attachment.opened"| TAPI
+
+    DB -->|"Read-Only WAL + SSE"| WEB
+    WEB -.->|"Launch / Stop Runs"| ORCH
+```
+
+> Full schemas, state transitions, and prompt contracts are documented in [docs/architecture.md](docs/architecture.md).
+
+---
+
 ## Key Capabilities
 
 - **Single-Writer Deterministic Orchestrator (`src/orchestrator/`):** Pure Python control plane (`BOOT → RESEARCH → ENGAGE → WIN / DONE / ABORT`) backed by append-only SQLite WAL (`src/store/db.py`), versioned snapshot commits, per-stage timing telemetry (`stage_start` / `stage_timing` / `run_exit`), and crash-recoverable `--resume`.
